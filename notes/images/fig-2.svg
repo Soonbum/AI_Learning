@@ -1,0 +1,8 @@
+<svg style="background:#fff" font-family="sans-serif" viewBox="0 0 520 230" width="520" height="230" xmlns="http://www.w3.org/2000/svg">
+<g stroke="#999" stroke-width="0.7"><line x1="122" y1="65" x2="238" y2="40"/><line x1="122" y1="65" x2="238" y2="90"/><line x1="122" y1="65" x2="238" y2="140"/><line x1="122" y1="65" x2="238" y2="190"/><line x1="122" y1="115" x2="238" y2="40"/><line x1="122" y1="115" x2="238" y2="90"/><line x1="122" y1="115" x2="238" y2="140"/><line x1="122" y1="115" x2="238" y2="190"/><line x1="122" y1="165" x2="238" y2="40"/><line x1="122" y1="165" x2="238" y2="90"/><line x1="122" y1="165" x2="238" y2="140"/><line x1="122" y1="165" x2="238" y2="190"/><line x1="282" y1="40" x2="398" y2="115"/><line x1="282" y1="90" x2="398" y2="115"/><line x1="282" y1="140" x2="398" y2="115"/><line x1="282" y1="190" x2="398" y2="115"/></g>
+<g fill="#eef1f5" stroke="#666" stroke-width="0.8"><circle cx="100" cy="65" r="20"/><circle cx="100" cy="115" r="20"/><circle cx="100" cy="165" r="20"/></g>
+<g fill="#dfe9f6" stroke="#2a6fb0" stroke-width="0.8"><circle cx="260" cy="40" r="20"/><circle cx="260" cy="90" r="20"/><circle cx="260" cy="140" r="20"/><circle cx="260" cy="190" r="20"/><circle cx="420" cy="115" r="20"/></g>
+<g font-size="10" text-anchor="middle" fill="#333">
+<text x="100" y="69">x1</text><text x="100" y="119">x2</text><text x="100" y="169">x3</text><text x="420" y="119">y</text>
+<text x="100" y="222">입력 3개</text><text x="260" y="222">뉴런 4개 (층)</text><text x="420" y="222">출력 뉴런 1개</text>
+</g></svg>
