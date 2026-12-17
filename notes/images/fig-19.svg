@@ -1,0 +1,17 @@
+<svg style="background:#fff" font-family="sans-serif" viewBox="0 0 560 300" width="560" height="300" xmlns="http://www.w3.org/2000/svg">
+<g fill="none" stroke="#2a6fb0" stroke-width="1">
+<rect x="4" y="4" width="552" height="292" rx="8" fill="#f7f9fc"/>
+<rect x="24" y="44" width="512" height="240" rx="8" fill="#eef3f9"/>
+<rect x="44" y="84" width="472" height="188" rx="8" fill="#e3ecf7"/>
+<rect x="64" y="124" width="432" height="136" rx="8" fill="#d6e4f4"/>
+<rect x="84" y="164" width="392" height="84" rx="8" fill="#c8dbf1"/>
+<rect x="104" y="204" width="352" height="34" rx="8" fill="#2a6fb0"/>
+</g>
+<g font-size="11.5" fill="#1d1d1f">
+<text x="18" y="28"><tspan font-weight="700">인공지능</tspan>  사람의 지적 작업을 기계가 하게 하는 모든 방법</text>
+<text x="38" y="68"><tspan font-weight="700">머신 러닝</tspan>  규칙을 사람이 쓰지 않고 데이터에서 찾는다</text>
+<text x="58" y="108"><tspan font-weight="700">딥러닝</tspan>  층을 깊게 쌓은 신경망을 쓴다</text>
+<text x="78" y="148"><tspan font-weight="700">트랜스포머</tspan>  어텐션으로 토큰들이 서로를 참고한다</text>
+<text x="98" y="188"><tspan font-weight="700">LLM</tspan>  방대한 글로 다음 토큰 맞히기를 학습한 큰 모델</text>
+<text x="280" y="225" text-anchor="middle" fill="#fff"><tspan font-weight="700">GPT</tspan>  앞에서부터 한 토큰씩 이어 쓰는 LLM</text>
+</g></svg>
