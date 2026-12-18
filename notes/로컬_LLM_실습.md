@@ -1339,8 +1339,163 @@ print(f"VLM을 부른 횟수 {calls}번, 전체 {time.time() - t0:.1f}초")
 | VLM을 부른 횟수와 전체 시간                       | 사진 10장에 몇 번 불렀는가. 매 장이 아니라 필요할 때만 불렀는지                     |
 | `crop_*.jpg`                                      | VLM이 실제로 본 그림. 판정이 이상하면 이 그림부터 본다                              |
 
-- 강변 공원의 개는 YOLO가 문턱 0.10에서도 상자를 치지 않았다면 이 방식으로 찾을 수 없다. 1차가 넘기지 않은 것은 2차가 볼 기회가 없다(14장).
+- 1차가 넘기지 않은 것은 2차가 볼 기회가 없다(14장). YOLO가 문턱 0.10에서도 상자를 치지 않은 것은 이 방식으로 찾을 수 없다.
 - `HIGH`를 올리면 VLM에 넘기는 상자가 늘어 더 꼼꼼해지고 느려진다. `LOW`를 내리면 후보가 늘어난다. 두 숫자가 이 시스템의 손잡이다.
+
+### 실행 결과 ⑦: 2단계 판정 (12월 18일)
+
+| 항목 | YOLO만 (문턱 0.10) | YOLO + VLM    |
+|------|--------------------|---------------|
+| 사람 | 10/10              | 10/10         |
+| 동물 | 9/10 (미탐 1)      | 9/10 (미탐 1) |
+| 차량 | 9/10 (오탐 1)      | **10/10**     |
+
+VLM을 부른 횟수는 3번, 사진 10장 전체에 29.1초가 걸렸다. VLM 한 번에 10초쯤이다.
+
+| 사진   | YOLO            | VLM              | 결과                           |
+|--------|-----------------|------------------|--------------------------------|
+| 시장   | car 0.13        | other (인쇄기)   | 버림. 차량 오탐 1건이 사라졌다 |
+| 교차로 | person 0.36     | person (사람)    | 남김                           |
+| 교차로 | motorcycle 0.36 | vehicle (자전거) | 남김. 이름도 바로잡았다        |
+
+- **VLM이 틀린 상자 하나를 걸러 냈고, 맞는 상자 둘은 버리지 않았다.** 오탐은 줄고 미탐은 늘지 않았다.
+- **YOLO가 오토바이라고 한 것을 VLM이 자전거라고 고쳤다.** 묶음(차량)은 같아서 채점에는 드러나지 않지만, 이름이 필요한 일에서는 차이가 난다.
+- **강변 공원의 개는 문턱 0.10에서도 상자가 생기지 않았다.** 동물 미탐 1은 그대로다. 이것은 2단계로 풀 수 없고, 사진을 조각내 검출하는 방법이 필요하다.
+- **사진 10장, VLM 호출 3번의 결과다.** VLM이 실제로 걸러 낸 것은 한 건이므로, 이 방식의 효과를 숫자로 말하려면 사진이 훨씬 많아야 한다.
+- `crop_*.jpg`는 VLM이 걸러 낸 그림이 아니라 VLM에 물어본 그림 전부다. 남겼는지 버렸는지는 화면의 줄을 보아야 안다.
+
+### 단계별 결과를 그림으로 보기: yolo_vlm2.py
+
+위 코드는 "이 사진에 사람이 있는가"만 답하므로, 묶음마다 확신하는 상자가 하나 있으면 나머지 상자는 확인하지 않는다. 상자 하나하나가 남았는지 버려졌는지를 그림으로 보려면 **점수가 낮은 상자를 모두** VLM에 물어야 한다.
+
+| 파일           | 내용                                                         | 상자의 색                                        |
+|----------------|--------------------------------------------------------------|--------------------------------------------------|
+| `stage1_*.jpg` | 1단계. YOLO가 문턱 0.10으로 찾은 상자 전부                   | 0.50 이상은 묶음의 색, 그 미만은 노랑에 "?" 표시 |
+| `stage2_*.jpg` | 2단계. 0.50 이상인 상자와, VLM이 같은 묶음이라고 확인한 상자 | 묶음의 색. VLM이 확인한 상자에는 "VLM" 표시      |
+
+묶음의 색은 사람 초록, 동물 주황, 차량 파랑이다. 두 그림을 나란히 놓았을 때 `stage1`에 있던 노란 상자가 `stage2`에서 사라졌으면 VLM이 버린 것이다.
+
+```python
+# yolo_vlm2.py  사용법: python yolo_vlm2.py
+# 1단계(YOLO)의 상자를 stage1_*.jpg로, 2단계(VLM 확인 뒤)의 상자를 stage2_*.jpg로 저장한다.
+import csv, json, time, cv2, ollama
+from ultralytics import YOLO
+
+det = YOLO("yolo26n.pt")
+VLM = "qwen3.5:4b"
+LOW, HIGH = 0.10, 0.50            # LOW 미만은 버리고, HIGH 이상은 VLM 없이 받아들인다
+
+GROUP = {
+    "person":  {"person"},
+    "animal":  {"bird", "cat", "dog", "horse", "sheep", "cow", "elephant", "bear", "zebra", "giraffe"},
+    "vehicle": {"bicycle", "car", "motorcycle", "bus", "train", "truck"},
+}
+KIND = {name: k for k, names in GROUP.items() for name in names}      # "cow" → "animal"
+COLOR = {"person": (0, 180, 0), "animal": (0, 140, 255), "vehicle": (255, 120, 0)}   # 값은 (파랑, 초록, 빨강) 순서
+UNSURE = (0, 215, 255)                                                # 노랑: VLM에 물어볼 상자
+
+QUESTION = ("이 그림의 한가운데에 있는 것이 무엇인지 골라. "
+            "person(사람), animal(사람이 아닌 동물), "
+            "vehicle(땅 위를 다니는 탈것: 자동차, 트럭, 오토바이, 자전거), other(그 밖의 것). "
+            "name에는 구체적인 이름을 한국어 낱말 하나로 적어.")
+SCHEMA = {"type": "object",
+          "properties": {"kind": {"type": "string", "enum": ["person", "animal", "vehicle", "other"]},
+                         "name": {"type": "string"}},
+          "required": ["kind", "name"]}
+
+def ask_vlm(img, box):
+    """상자 둘레를 조금 넓게 잘라 VLM에 묻는다. (종류, 이름)을 돌려준다."""
+    x1, y1, x2, y2 = box
+    H, W = img.shape[:2]
+    mx, my = int((x2 - x1) * 0.2), int((y2 - y1) * 0.2)
+    crop = img[max(0, y1 - my):min(H, y2 + my), max(0, x1 - mx):min(W, x2 + mx)]
+    h, w = crop.shape[:2]
+    if min(h, w) < 224:
+        f = 224 / min(h, w)
+        crop = cv2.resize(crop, (int(w * f), int(h * f)), interpolation=cv2.INTER_CUBIC)
+    data = cv2.imencode(".jpg", crop)[1].tobytes()
+    r = ollama.chat(model=VLM,
+                    messages=[{"role": "user", "content": QUESTION, "images": [data]}],
+                    think=False, format=SCHEMA, options={"temperature": 0})
+    a = json.loads(r["message"]["content"])
+    return a["kind"], a["name"]
+
+def draw(img, box, text, color):
+    """상자와 글자를 그린다. 글자 크기는 사진 너비에 맞춘다. (OpenCV는 한글을 못 그려 영문만 쓴다)"""
+    x1, y1, x2, y2 = box
+    s = max(0.5, img.shape[1] / 1600)
+    t = max(2, int(s * 2))
+    cv2.rectangle(img, (x1, y1), (x2, y2), color, t)
+    (tw, th), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, s, t)
+    y = max(y1, th + 8)
+    cv2.rectangle(img, (x1, y - th - 8), (x1 + tw + 6, y), color, -1)
+    cv2.putText(img, text, (x1 + 3, y - 5), cv2.FONT_HERSHEY_SIMPLEX, s, (255, 255, 255), t, cv2.LINE_AA)
+
+def new_tally():
+    return {k: {"맞음": 0, "미탐": 0, "오탐": 0} for k in GROUP}
+
+def score(tally, k, pred, truth):
+    tally[k]["맞음" if pred == truth else ("미탐" if truth else "오탐")] += 1
+
+rows = list(csv.DictReader(open("labels.csv", encoding="utf-8-sig")))
+only, both = new_tally(), new_tally()
+calls = n1 = n2 = 0
+t0 = time.time()
+
+for row in rows:
+    img = cv2.imread(row["file"])
+    r = det(row["file"], conf=LOW, verbose=False)[0]
+    # 세 묶음에 드는 상자만 남긴다: (묶음, YOLO 이름, 점수, 상자)
+    found = [(KIND[r.names[int(c)]], r.names[int(c)], float(p), [int(v) for v in xy])
+             for c, p, xy in zip(r.boxes.cls, r.boxes.conf, r.boxes.xyxy)
+             if r.names[int(c)] in KIND]
+
+    # ---- 1단계: YOLO가 찾은 것을 모두 그린다 ----
+    s1 = img.copy()
+    for k, name, conf, box in found:
+        sure = conf >= HIGH
+        draw(s1, box, f"{name} {conf:.2f}" + ("" if sure else " ?"), COLOR[k] if sure else UNSURE)
+    cv2.imwrite("stage1_" + row["file"], s1)
+
+    # ---- 2단계: 점수가 낮은 상자는 VLM이 확인하고, 통과한 것만 그린다 ----
+    s2 = img.copy()
+    kept = []
+    low = sum(1 for b in found if b[2] < HIGH)
+    print(f"{row['file']}  1단계 상자 {len(found)}개 (그중 확인할 것 {low}개)")
+    for k, name, conf, box in found:
+        if conf >= HIGH:
+            kept.append(k)
+            draw(s2, box, f"{k} {conf:.2f}", COLOR[k])
+            continue
+        kind, vname = ask_vlm(img, box)
+        calls += 1
+        ok = kind == k
+        print(f"   YOLO {name} {conf:.2f} → VLM {kind} ({vname})  {'남김' if ok else '버림'}")
+        if ok:
+            kept.append(k)
+            draw(s2, box, f"{k} {conf:.2f} VLM", COLOR[k])
+    cv2.imwrite("stage2_" + row["file"], s2)
+
+    n1 += len(found)
+    n2 += len(kept)
+    for k in GROUP:
+        truth = row[k] == "1"
+        score(only, k, any(b[0] == k for b in found), truth)
+        score(both, k, k in kept, truth)
+
+n = len(rows)
+print()
+for title, t in (("1단계: YOLO만 (문턱 0.10)", only), ("2단계: YOLO + VLM", both)):
+    print(title)
+    for k in GROUP:
+        print(f"  {k:8s} 맞음 {t[k]['맞음']}/{n}   미탐 {t[k]['미탐']}   오탐 {t[k]['오탐']}")
+print(f"상자 수: 1단계 {n1}개 → 2단계 {n2}개")
+print(f"VLM을 부른 횟수 {calls}번, 전체 {time.time() - t0:.1f}초")
+```
+
+- OpenCV의 `putText`는 한글을 그리지 못해 그림의 글자는 영문이다. VLM이 답한 한국어 이름은 화면에 찍힌다.
+- 세 묶음(사람, 동물, 차량)에 드는 상자만 다룬다. clock이나 airplane 같은 상자는 그리지 않는다.
+- **시간에 주의한다.** 낮은 점수의 상자를 모두 묻기 때문에 VLM을 부르는 횟수가 앞의 코드보다 많다. 걸리는 시간은 대략 "확인할 상자 수 × VLM 한 번의 시간"이다. 사진마다 첫 줄에 확인할 상자 수가 찍힌다.
 
 # 부록
 
