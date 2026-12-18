@@ -28,11 +28,12 @@
 17. 평가: 맞는지를 숫자로 재기
 18. 작은 표적: 크기가 줄면 어디서부터 못 알아보나
 19. 검출기 붙이기: YOLO로 같은 사진을 채점한다
+20. 2단계 판정: YOLO가 찾고 VLM이 확인한다
 
 부록
 
-20. 질문과 답
-21. 용어집
+21. 질문과 답
+22. 용어집
 
 
 
@@ -1203,9 +1204,147 @@ print(f"사진 한 장에 평균 {(time.time() - t0) / n:.2f}초")
 | 문턱을 낮추면 놓치는 것은 줄지만 오탐이 는다 | 문턱을 낮춰 후보를 넉넉히 잡고, 점수가 낮은 상자만 잘라서 VLM에 "이것이 정말 개인가"를 묻는다 (14장의 1차와 2차) |
 | 작은 물체를 놓친다                           | 사진을 몇 조각으로 나눠 조각마다 검출한다 (18장)                                                                 |
 
+### 실행 결과 ⑥: YOLO만으로 채점 (12월 18일)
+
+| 항목       | 맞음       | 미탐 | 오탐 | VLM만 썼을 때 (17장) |
+|------------|------------|------|------|----------------------|
+| 사람       | 10/10      | 0    | 0    | 10/10                |
+| 동물       | 9/10       | 1    | 0    | 9/10 (미탐 1)        |
+| 차량       | 10/10      | 0    | 0    | 9/10 (오탐 1)        |
+| 사진 한 장 | **0.09초** |      |      | 3.7초 ~ 59.5초       |
+
+- **속도가 수십에서 수백 배 빠르다.** GPU 없는 노트북에서 초당 10장이 넘는다. 매 프레임을 보는 1차 검출기로 쓸 수 있는 속도다.
+- **사진 단위의 정확도는 VLM과 같은 수준이다.** 이 쉬운 묶음에서는 둘 다 거의 다 맞혔다. 차이는 속도와, 개수와 위치가 상자로 나온다는 점이다. 사람을 10명, 14명처럼 하나씩 잡았다.
+- **강변 공원의 개는 YOLO도 놓쳤다.** 작고 사람 옆에 붙어 있는 대상은 두 방식 모두에게 어렵다.
+
+상자가 그려진 사진을 보면 "맞음"으로 채점된 것 안에도 틀린 이름이 있다.
+
+| 사진           | YOLO가 붙인 이름  | 실제             | 채점                                               |
+|----------------|-------------------|------------------|----------------------------------------------------|
+| 동물원         | cow (0.53, 0.45)  | 말               | 동물 묶음이라 "맞음"                               |
+| 교차로         | motorcycle (0.36) | 자전거를 탄 사람 | 차량 묶음이라 "맞음". 멀리 주차된 차들은 못 찾았다 |
+| 드론 조종 장면 | airplane (0.72)   | 드론             | 차량 묶음 밖이라 채점에 안 들어감                  |
+| 시장           | clock (0.41)      | 둥근 간판        | 세 묶음 밖이라 채점에 안 들어감                    |
+| 공항           | (없음)            | 굴착기           | 못 찾았다                                          |
+
+- **YOLO는 아는 80가지 가운데 가장 닮은 것을 고른다.** "모른다"는 답이 없다. 말을 소로, 드론을 비행기로, 간판을 시계로 부른다. 종류가 고정된 검출기의 한계이고, VLM이 채워 줄 수 있는 자리다.
+- **문턱을 0.1로 낮추면 오탐이 늘어난다.** 낮은 점수의 상자에는 맞는 것과 틀린 것이 섞여 있다. 이것을 가려내는 것이 다음 장의 일이다.
+
+## 20. 2단계 판정: YOLO가 찾고 VLM이 확인한다
+
+> YOLO의 문턱을 낮춰 후보를 넉넉히 잡고, 점수가 낮아 믿기 어려운 상자만 잘라서 VLM에게 "이것이 무엇인가"를 묻는다.
+
+| 상자의 점수 | 처리                | 이유                                                     |
+|-------------|---------------------|----------------------------------------------------------|
+| 0.50 이상   | 그대로 받아들인다   | YOLO가 확신하는 것은 대개 맞다. VLM을 부르지 않아 빠르다 |
+| 0.10 ~ 0.50 | 잘라서 VLM에 묻는다 | 맞는 것과 틀린 것이 섞여 있는 구간이다                   |
+| 0.10 미만   | 버린다              | 잡음이 대부분이다                                        |
+
+- VLM은 꼭 필요할 때만 부른다. 어떤 사진에 사람 상자가 0.8짜리로 이미 있으면, 같은 사진의 0.2짜리 사람 상자는 확인할 필요가 없다. "사람이 있는가"의 답은 이미 나왔다.
+- 잘라 낼 때 상자보다 조금 넓게 자른다. 둘레가 보여야 무엇인지 알기 쉽다. 너무 작은 조각은 키워서 넘긴다.
+- VLM에게는 종류와 함께 구체적인 이름도 묻는다. YOLO가 "cow"라고 한 것이 실제로 무엇인지를 글로 받는다.
+
+```python
+# yolo_vlm.py  사용법: python yolo_vlm.py
+import csv, json, time, cv2, ollama
+from ultralytics import YOLO
+
+det = YOLO("yolo26n.pt")
+VLM = "qwen3.5:4b"
+LOW, HIGH = 0.10, 0.50            # LOW 미만은 버리고, HIGH 이상은 그대로 받아들인다
+
+GROUP = {
+    "person":  {"person"},
+    "animal":  {"bird", "cat", "dog", "horse", "sheep", "cow", "elephant", "bear", "zebra", "giraffe"},
+    "vehicle": {"bicycle", "car", "motorcycle", "bus", "train", "truck"},
+}
+QUESTION = ("이 그림의 한가운데에 있는 것이 무엇인지 골라. "
+            "person(사람), animal(사람이 아닌 동물), "
+            "vehicle(땅 위를 다니는 탈것: 자동차, 트럭, 오토바이, 자전거), other(그 밖의 것). "
+            "name에는 구체적인 이름을 한국어 낱말 하나로 적어.")
+SCHEMA = {"type": "object",
+          "properties": {"kind": {"type": "string", "enum": ["person", "animal", "vehicle", "other"]},
+                         "name": {"type": "string"}},
+          "required": ["kind", "name"]}
+
+def ask_vlm(img, box):
+    """상자 둘레를 조금 넓게 잘라 VLM에 묻는다. (종류, 이름, 잘라 낸 그림)을 돌려준다."""
+    x1, y1, x2, y2 = box
+    H, W = img.shape[:2]
+    mx, my = int((x2 - x1) * 0.2), int((y2 - y1) * 0.2)          # 가로세로 20%씩 여유
+    crop = img[max(0, y1 - my):min(H, y2 + my), max(0, x1 - mx):min(W, x2 + mx)]
+    h, w = crop.shape[:2]
+    if min(h, w) < 224:                                          # 너무 작으면 키운다
+        f = 224 / min(h, w)
+        crop = cv2.resize(crop, (int(w * f), int(h * f)), interpolation=cv2.INTER_CUBIC)
+    data = cv2.imencode(".jpg", crop)[1].tobytes()               # 파일로 저장하지 않고 바로 넘긴다
+    r = ollama.chat(model=VLM,
+                    messages=[{"role": "user", "content": QUESTION, "images": [data]}],
+                    think=False, format=SCHEMA, options={"temperature": 0})
+    a = json.loads(r["message"]["content"])
+    return a["kind"], a["name"], crop
+
+def new_tally():
+    return {k: {"맞음": 0, "미탐": 0, "오탐": 0} for k in GROUP}
+
+def score(tally, k, pred, truth):
+    tally[k]["맞음" if pred == truth else ("미탐" if truth else "오탐")] += 1
+
+rows = list(csv.DictReader(open("labels.csv", encoding="utf-8-sig")))
+only, both = new_tally(), new_tally()     # YOLO만 / YOLO + VLM
+calls = 0
+t0 = time.time()
+
+for row in rows:
+    img = cv2.imread(row["file"])
+    r = det(row["file"], conf=LOW, verbose=False)[0]
+    found = [(r.names[int(c)], float(p), [int(v) for v in xy])
+             for c, p, xy in zip(r.boxes.cls, r.boxes.conf, r.boxes.xyxy)]
+    print(row["file"])
+    for k, members in GROUP.items():
+        cand = sorted([b for b in found if b[0] in members], key=lambda b: -b[1])   # 점수 높은 순
+        truth = row[k] == "1"
+        score(only, k, len(cand) > 0, truth)
+
+        if cand and cand[0][1] >= HIGH:
+            final = True                                          # 확신하는 상자가 있다
+        else:
+            final = False
+            for i, (name, conf, box) in enumerate(cand[:5]):      # 낮은 점수의 상자를 하나씩 확인
+                kind, vname, crop = ask_vlm(img, box)
+                calls += 1
+                cv2.imwrite(f"crop_{row['file'][:-4]}_{k}_{i}.jpg", crop)
+                print(f"   {k}: YOLO {name} {conf:.2f} → VLM {kind} ({vname})")
+                if kind == k:
+                    final = True
+                    break
+        score(both, k, final, truth)
+
+n = len(rows)
+print()
+for title, t in (("YOLO만 (문턱 0.10)", only), ("YOLO + VLM", both)):
+    print(title)
+    for k in GROUP:
+        print(f"  {k:8s} 맞음 {t[k]['맞음']}/{n}   미탐 {t[k]['미탐']}   오탐 {t[k]['오탐']}")
+print(f"VLM을 부른 횟수 {calls}번, 전체 {time.time() - t0:.1f}초")
+```
+
+### 볼 것
+
+| 비교                                              | 뜻                                                                                  |
+|---------------------------------------------------|-------------------------------------------------------------------------------------|
+| "YOLO만 (문턱 0.10)"의 오탐 → "YOLO + VLM"의 오탐 | VLM이 잘못된 상자를 걸러 냈는가                                                     |
+| 두 줄의 미탐                                      | VLM이 맞는 상자까지 잘못 버리지는 않았는가. 2차가 지나치게 엄격하면 미탐이 늘어난다 |
+| "YOLO cow 0.45 → VLM animal (말)" 같은 줄         | YOLO가 틀리게 붙인 이름을 VLM이 바로잡는가                                          |
+| VLM을 부른 횟수와 전체 시간                       | 사진 10장에 몇 번 불렀는가. 매 장이 아니라 필요할 때만 불렀는지                     |
+| `crop_*.jpg`                                      | VLM이 실제로 본 그림. 판정이 이상하면 이 그림부터 본다                              |
+
+- 강변 공원의 개는 YOLO가 문턱 0.10에서도 상자를 치지 않았다면 이 방식으로 찾을 수 없다. 1차가 넘기지 않은 것은 2차가 볼 기회가 없다(14장).
+- `HIGH`를 올리면 VLM에 넘기는 상자가 늘어 더 꼼꼼해지고 느려진다. `LOW`를 내리면 후보가 늘어난다. 두 숫자가 이 시스템의 손잡이다.
+
 # 부록
 
-## 20. 질문과 답
+## 21. 질문과 답
 
 기초 과정을 마친 뒤부터의 문답이다. 질문은 원문, 답변은 요지만 적었다.
 
@@ -1425,7 +1564,7 @@ print(f"사진 한 장에 평균 {(time.time() - t0) / n:.2f}초")
 - 다음 진도: 문서 챗봇 완성(좌표 저장, 출처 표시, 대화 이어 가기) → 도구 호출 → 간단한 에이전트 → MCP 서버 → 클라우드 GPU로 이미지 생성과 LoRA.
 
 
-## 21. 용어집
+## 22. 용어집
 
 |                          |                                                                                 |
 |--------------------------|---------------------------------------------------------------------------------|
