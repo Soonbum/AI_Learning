@@ -2824,12 +2824,209 @@ attention.py에서 한 번에 한 곳만 고치고 돌려 본다. 고친 뒤에�
 - ③에서 매트의 이름표를 \[0, 1\]에서 \[3, 3\]으로 한 번에 바꾸었지만, 학습은 \[0.01, 1.02\]처럼 아주 조금씩 수없이 바꾼다.
 - ⑤ 질문 키우기와 ⑦ 나누기 빼기는 학습을 흉내 낸 것이 아니라, 계산 방식을 왜 그렇게 설계했는지를 확인하는 실험이다.
 
+### gpt4.py의 어텐션 코드를 수식과 맞춰 보기
+
+> 16장에서 만든 gpt4.py의 `Block.forward` 안에는 이 장에서 본 네 단계가 그대로 들어 있다. 줄 하나가 단계 하나다.
+
+먼저 다이얼 묶음을 만드는 부분이다.
+
+```python
+self.query = nn.Linear(n_embd, n_embd, bias=False)   # 질문 쪽지를 만드는 다이얼 묶음 (W_Q)
+self.key   = nn.Linear(n_embd, n_embd, bias=False)   # 이름표를 만드는 다이얼 묶음 (W_K)
+self.value = nn.Linear(n_embd, n_embd, bias=False)   # 공책을 만드는 다이얼 묶음 (W_V)
+```
+
+`nn.Linear(128, 128, bias=False)`는 가로 128, 세로 128인 숫자 표 하나다. 다이얼이 128 × 128 = 16,384개 들어 있다. 세 묶음이면 49,152개다. 학습이 돌리는 것이 이 다이얼들이다.
+
+다음은 계산하는 부분이다. 왼쪽이 gpt4.py의 줄이고 오른쪽이 그 뜻이다.
+
+<table>
+<colgroup>
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>gpt4.py의 줄</th>
+<th>교실에서</th>
+<th>수식에서</th>
+<th>attention.py에서</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>h = self.ln1(x)</code></td>
+<td>카드의 숫자 크기를 고르게 다듬는다</td>
+<td>층 정규화</td>
+<td>(없음)</td>
+</tr>
+<tr class="even">
+<td><code>q = self.query(h)</code></td>
+<td>글자마다 질문 쪽지를 쓴다</td>
+<td>Q = 카드 × W_Q</td>
+<td><code>q</code>를 직접 적었다</td>
+</tr>
+<tr class="odd">
+<td><code>k = self.key(h)</code></td>
+<td>글자마다 이름표를 쓴다</td>
+<td>K = 카드 × W_K</td>
+<td><code>K</code>를 직접 적었다</td>
+</tr>
+<tr class="even">
+<td><code>v = self.value(h)</code></td>
+<td>글자마다 공책을 쓴다</td>
+<td>V = 카드 × W_V</td>
+<td><code>V</code>를 직접 적었다</td>
+</tr>
+<tr class="odd">
+<td><code>att = q @ k.transpose(1, 2)</code></td>
+<td>① 쪽지와 이름표를 견주어 점수를 매긴다</td>
+<td>Q·Kᵀ</td>
+<td><code>Q @ K.T</code></td>
+</tr>
+<tr class="even">
+<td><code>/ (n_embd ** 0.5)</code></td>
+<td>② 점수를 낮춘다</td>
+<td>÷ √d_k</td>
+<td><code>/ np.sqrt(d_k)</code></td>
+</tr>
+<tr class="odd">
+<td><code>mask = torch.tril(...)</code><br />
+<code>att = att.masked_fill(...)</code></td>
+<td>자기보다 뒤의 글자를 가린다</td>
+<td>마스크</td>
+<td><code>np.where(mask, ...)</code></td>
+</tr>
+<tr class="even">
+<td><code>att = torch.softmax(att, dim=-1)</code></td>
+<td>③ 점수를 몫으로 바꾼다</td>
+<td>softmax</td>
+<td><code>softmax(scores)</code></td>
+</tr>
+<tr class="odd">
+<td><code>att @ v</code></td>
+<td>④ 몫대로 공책을 섞는다</td>
+<td>… · V</td>
+<td><code>w @ V</code></td>
+</tr>
+<tr class="even">
+<td><code>x = x + att @ v</code></td>
+<td>받은 내용을 자기 카드에 더해 적는다</td>
+<td>잔차 연결</td>
+<td>(없음)</td>
+</tr>
+<tr class="odd">
+<td><code>x = x + self.ff(self.ln2(x))</code></td>
+<td>혼자 정리한다</td>
+<td>피드포워드</td>
+<td>(없음)</td>
+</tr>
+</tbody>
+</table>
+
+attention.py와 다른 점은 하나뿐이다. attention.py에서는 q, K, V의 숫자를 손으로 적었고, gpt4.py에서는 카드에 다이얼 묶음을 곱해서 만든다. 계산 네 단계는 같다.
+
+#### 줄마다 풀어 보기
+
+- **`q @ k.transpose(1, 2)`가 내는 것은 "글자 × 글자" 크기의 점수표다.** 글자가 64개면 가로 64, 세로 64인 표가 나온다. 한 줄이 "묻는 글자 하나", 한 칸이 "그 글자가 어떤 글자에게 매긴 점수"다. 모든 글자가 동시에 묻는다는 것이 이 표 한 장에 담긴다.
+- **`transpose(1, 2)`**는 표를 옆으로 눕히는 일이다. attention.py의 `K.T`와 같다. 숫자 1, 2는 "글 여러 개를 한꺼번에 넣었으니 맨 앞 차원(0번)은 그대로 두고 뒤의 둘만 바꾸라"는 뜻이다.
+- **`torch.tril`**은 왼쪽 아래 삼각형만 1이고 나머지는 0인 표를 만든다. 0인 자리의 점수를 `-inf`(음의 무한대)로 바꾸면, 소프트맥스를 거친 뒤 그 자리의 몫이 정확히 0이 된다.
+- **`dim=-1`**은 "한 줄 안에서 합이 1이 되게 하라"는 뜻이다. 묻는 글자마다 몫을 따로 나눈다.
+- **`x = x + …`**는 받은 내용으로 카드를 갈아 치우지 않고 원래 카드에 더한다는 뜻이다. 자기 정보를 잃지 않는다.
+
+![글자 x 글자 크기의 몫 표와 마스크](images/fig-39.svg)
+
+*소프트맥스를 거친 뒤의 표. 글자 네 개 "고양이가"가 들어온 경우*
+
+#### 논문과 gpt4.py의 다른 점
+
+| 항목          | 논문                  | gpt4.py     | 코드에서 보이는 곳                                |
+|---------------|-----------------------|-------------|---------------------------------------------------|
+| 헤드          | 8개                   | 1개         | query, key, value가 한 벌뿐이다                   |
+| 층            | 6층                   | 3층         | `Block() for _ in range(n_layer)`                 |
+| 좌석 번호표   | 사인, 코사인으로 계산 | 학습되는 표 | `self.pos_emb = nn.Embedding(block_size, n_embd)` |
+| 구성          | 인코더 + 디코더       | 디코더만    | 크로스 어텐션이 없다                              |
+| 다듬기의 위치 | 어텐션 뒤             | 어텐션 앞   | `h = self.ln1(x)`가 먼저 나온다                   |
+| 낱말의 단위   | 낱말 조각             | 글자        | 글자 1,131가지                                    |
+
+#### 다이얼은 어디에 얼마나 있나
+
+| 부분                      | 다이얼 수 | 하는 일                             |
+|---------------------------|-----------|-------------------------------------|
+| 글자 카드 (`tok_emb`)     | 144,768   | 글자 1,131가지 × 128칸              |
+| 좌석 번호표 (`pos_emb`)   | 8,192     | 자리 64개 × 128칸                   |
+| 어텐션 (블록 하나)        | 49,152    | 쪽지, 이름표, 공책을 만드는 묶음 셋 |
+| 혼자 정리하기 (블록 하나) | 131,712   | 피드포워드                          |
+| 다듬기 (블록 하나)        | 512       | 층 정규화 둘                        |
+| 블록 셋의 합              | 544,128   | (49,152 + 131,712 + 512) × 3        |
+| 마지막 다듬기와 출력      | 146,155   | 글자 1,131가지의 점수를 낸다        |
+| 전체                      | 843,243   | 16장에 적은 수와 같다               |
+
+어텐션의 다이얼은 전체의 약 17%(147,456개)다. "누구에게 물을지"를 정하는 다이얼보다 "받은 것을 정리하는" 다이얼이 더 많다.
+
+#### 직접 확인하기: att_peek.py
+
+gpt4.py의 어텐션 부분만 떼어, 카드를 4칸, 글자를 3개로 줄이고 줄마다 무엇이 나오는지 찍는 코드다. PyTorch가 필요하다(gpt4.py를 돌린 환경이면 된다).
+
+```python
+# att_peek.py  사용법: python att_peek.py
+# gpt4.py의 Block.forward에서 어텐션 부분만 떼어, 줄마다 무엇이 만들어지는지 찍어 본다.
+import torch
+import torch.nn as nn
+
+torch.manual_seed(0)
+n_embd = 4                                   # 카드의 칸 수 (gpt4.py는 128)
+T = 3                                        # 글자 수
+
+query = nn.Linear(n_embd, n_embd, bias=False)   # 질문 쪽지를 만드는 다이얼 묶음
+key = nn.Linear(n_embd, n_embd, bias=False)     # 이름표를 만드는 다이얼 묶음
+value = nn.Linear(n_embd, n_embd, bias=False)   # 공책을 만드는 다이얼 묶음
+
+x = torch.randn(1, T, n_embd)                # 글 1개, 글자 3개, 카드 4칸
+print("x의 모양  ", tuple(x.shape))
+
+q = query(x)
+k = key(x)
+v = value(x)
+print("q의 모양  ", tuple(q.shape))
+
+att = q @ k.transpose(1, 2) / (n_embd ** 0.5)
+print("점수표의 모양", tuple(att.shape), " (글자 x 글자)")
+print(att[0])
+
+mask = torch.tril(torch.ones(T, T))
+print("마스크")
+print(mask)
+
+att = att.masked_fill(mask == 0, float("-inf"))
+att = torch.softmax(att, dim=-1)
+print("몫 (줄마다 합이 1)")
+print(att[0])
+print("줄의 합 ", att[0].sum(dim=-1))
+
+out = att @ v
+print("받아 적은 내용의 모양", tuple(out.shape))
+print("다이얼 수: 묶음 하나에", query.weight.numel(), "개")
+```
+
+| 볼 것         | 확인할 내용                                                               |
+|---------------|---------------------------------------------------------------------------|
+| x와 q의 모양  | 둘 다 (1, 3, 4)다. 글 1개, 글자 3개, 4칸. 쪽지도 글자마다 한 장씩이다     |
+| 점수표의 모양 | (1, 3, 3)이다. 글자 × 글자                                                |
+| 마스크        | 왼쪽 아래 삼각형만 1이다                                                  |
+| 몫            | 오른쪽 위가 0이고, 줄마다 합이 1이다. 첫 줄은 자기 자신만 보므로 1 하나다 |
+| 다이얼 수     | 4 × 4 = 16개다. gpt4.py에서는 128 × 128 = 16,384개였다                    |
+
+카드의 숫자는 무작위로 정했으므로 몫의 값 자체에는 뜻이 없다. 학습을 하지 않은 상태의 다이얼이기 때문이다. 모양과 0의 위치, 줄의 합만 본다.
+
 ### 이 장에서 앞으로 볼 것
 
 | 순서 | 내용                                                     | 상태           |
 |------|----------------------------------------------------------|----------------|
 | 1    | 쿼리, 키, 값과 네 단계 계산                              | 이번에 다룸    |
 | 2    | attention.py를 직접 돌리고 숫자를 바꿔 보기              | 실험 표를 넣음 |
-| 3    | gpt4.py의 어텐션 코드를 이 장의 수식과 한 줄씩 맞춰 보기 | 예정           |
+| 3    | gpt4.py의 어텐션 코드를 이 장의 수식과 한 줄씩 맞춰 보기 | 다룸           |
 | 4    | 멀티 헤드와 위치 인코딩을 코드로 확인하기                | 예정           |
 | 5    | 크로스 어텐션: 글 설명이 그림에 반영되는 과정            | 예정           |
