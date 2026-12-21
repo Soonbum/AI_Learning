@@ -25,3 +25,4 @@ AI 학습 노트입니다.
 - [2026-12-16](conversation/2026-12-16.md): 아주 작은 GPT 만들기, 전체 정리, 로컬 LLM 실습
 - [2026-12-17](conversation/2026-12-17.md): 응용 로드맵 보강, 기초 재학습과 보충
 - [2026-12-18](conversation/2026-12-18.md): 기초 재학습 마무리, VLM 학습 시작
+- [2026-12-21](conversation/2026-12-21.md): 어텐션 깊이 보기 (논문 "Attention Is All You Need", 생성의 원리)
