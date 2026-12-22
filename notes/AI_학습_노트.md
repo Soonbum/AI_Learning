@@ -1280,6 +1280,66 @@ for epoch in range(10):           # 10에폭
 - 빨간 선이 오차(`error`)다. 예측이 정답보다 얼마나 아래에 있는지를 보여 준다.
 - 오차가 클수록 w가 많이 고쳐진다. 첫 세 걸음에 0 → 0.2 → 0.92 → 1.892로 크게 움직이고, 그 뒤로는 오차가 작아져 조금씩만 움직인다.
 
+**직접 돌려서 움직이는 그림 보기: learn_anim.py.** 위의 코드에 그림을 그리는 부분을 더한 것이다. 돌리면 창이 뜨고 학습이 진행되는 동안 그림이 바뀐다. `draw` 함수와 "← 더한 줄"이라고 적은 줄이 더한 부분이고, 계산하는 줄은 그대로다.
+
+```python
+# learn_anim.py  사용법: python learn_anim.py   (pip install matplotlib)
+# learn.py에 "그림 그리는 부분"을 더한 것이다. 창이 뜨고 데이터 하나를 볼 때마다 그림이 바뀐다.
+import matplotlib.pyplot as plt
+from matplotlib import font_manager
+
+# 한글이 깨지지 않도록 컴퓨터에 있는 한글 글꼴을 찾아 쓴다
+for name in ("Malgun Gothic", "AppleGothic", "NanumGothic", "Noto Sans CJK KR", "Noto Sans CJK JP"):
+    if any(f.name == name for f in font_manager.fontManager.ttflist):
+        plt.rcParams["font.family"] = name
+        break
+plt.rcParams["axes.unicode_minus"] = False
+
+data = [(1, 2), (2, 4), (3, 6)]   # 학습 데이터: (입력, 정답)
+w = 0.0                           # 파라미터
+lr = 0.1                          # 학습률
+history = [w]                     # w가 지나온 값을 모아 둔다 (그림용)
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11, 4.5))
+
+def draw(epoch, x, y, pred, error, w_old, w_new):
+    ax1.clear()
+    ax2.clear()
+    # 왼쪽: 데이터와 직선
+    ax1.scatter([d[0] for d in data], [d[1] for d in data], s=70, label="학습 데이터")
+    ax1.plot([0, 3.4], [0, 3.4 * w_old], "--", color="gray", label=f"고치기 전 w = {w_old:.3f}")
+    ax1.plot([0, 3.4], [0, 3.4 * w_new], color="orangered", linewidth=2.5, label=f"고친 뒤 w = {w_new:.3f}")
+    ax1.plot([x, x], [y, pred], color="red", linewidth=3)            # 빨간 선 = 오차
+    ax1.set_xlim(0, 3.5)
+    ax1.set_ylim(-0.3, 7.2)
+    ax1.set_title(f"epoch {epoch}   x = {x}, y = {y}   pred = {pred:.3f}   error = {error:.3f}")
+    ax1.legend(loc="upper left")
+    # 오른쪽: w의 변화
+    ax2.plot(history, marker="o", color="orangered")
+    ax2.axhline(2.0, linestyle="--", color="gray")                   # 정답 w = 2
+    ax2.set_xlim(0, 30)
+    ax2.set_ylim(-0.1, 2.4)
+    ax2.set_title("w의 변화 (점선이 정답)")
+    ax2.set_xlabel("고친 횟수")
+    plt.pause(0.6)                                                   # 0.6초 멈춰 그림을 보여 준다
+
+for epoch in range(10):           # 10에폭
+    for x, y in data:             # 배치 크기 1
+        pred = w * x              # 순전파
+        error = pred - y          # 오차
+        w_old = w
+        w = w - lr * error * x    # 기울기 반대 방향으로 수정
+        history.append(w)
+        draw(epoch, x, y, pred, error, w_old, w)    # ← 더한 줄: 그림을 다시 그린다
+    print(epoch, round(w, 4))
+
+plt.show()                        # 끝난 뒤 창을 닫을 때까지 기다린다
+```
+
+- `plt.pause(초)`가 그림을 화면에 내보내고 그만큼 멈추는 줄이다. 숫자를 줄이면 빨라지고 늘리면 느려진다.
+- `ax.clear()`로 지운 뒤 다시 그리는 일을 되풀이해서 움직이는 것처럼 보이게 한다.
+- 맨 위의 글꼴 찾기는 그림의 한글이 네모로 깨지지 않게 하는 부분이다. 윈도우에서는 "Malgun Gothic"(맑은 고딕)이 잡힌다.
+
 첫 에폭의 걸음: 0 → 0.2 → 0.92 → 1.892. 이후 1.9942, 1.9997, … 2.0.
 
 | 학습률 | 관찰 결과                                                               |
@@ -1316,6 +1376,71 @@ for epoch in range(200):
 
 - 처음 몇 걸음에 가파른 쪽으로 크게 내려간 뒤, 완만한 골짜기 바닥을 따라 정답 쪽으로 천천히 간다.
 - 오른쪽의 손실은 로그 눈금에서 곧은 선이다. 에폭마다 같은 비율로 줄어든다는 뜻이다.
+
+**직접 돌려서 움직이는 그림 보기: valley_anim.py.** 위의 코드에 그림을 그리는 부분을 더한 것이다. 돌리면 창이 뜨고 학습이 진행되는 동안 그림이 바뀐다. `draw` 함수와 "← 더한 줄"이라고 적은 줄이 더한 부분이고, 계산하는 줄은 그대로다.
+
+```python
+# valley_anim.py  사용법: python valley_anim.py   (pip install matplotlib numpy)
+# 10장의 코드에 "그림 그리는 부분"을 더한 것이다. (w, b)가 손실의 지형 위를 내려가는 모습이 보인다.
+import numpy as np
+import matplotlib.pyplot as plt
+from matplotlib import font_manager
+
+# 한글이 깨지지 않도록 컴퓨터에 있는 한글 글꼴을 찾아 쓴다
+for name in ("Malgun Gothic", "AppleGothic", "NanumGothic", "Noto Sans CJK KR", "Noto Sans CJK JP"):
+    if any(f.name == name for f in font_manager.fontManager.ttflist):
+        plt.rcParams["font.family"] = name
+        break
+plt.rcParams["axes.unicode_minus"] = False
+
+data = [(1, 3), (2, 5), (3, 7)]      # 정답: w = 2, b = 1
+w = 5.0
+b = -3.0
+lr = 0.1
+path = [(w, b)]                      # (w, b)가 지나온 자리 (그림용)
+losses = []                          # 에폭마다의 손실 (그림용)
+
+# 지형 그림을 위해, 여러 (w, b)에서의 손실을 미리 계산해 둔다
+W, B = np.meshgrid(np.linspace(0.5, 5.5, 150), np.linspace(-4.5, 3.5, 150))
+L = sum((W * x + B - y) ** 2 for x, y in data)
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11, 4.5))
+
+def draw(epoch, total):
+    ax1.clear()
+    ax2.clear()
+    ax1.contourf(W, B, np.log(L + 0.05), levels=18, cmap="Blues_r")  # 어두울수록 손실이 낮다
+    p = np.array(path)
+    ax1.plot(p[:, 0], p[:, 1], color="orangered")                    # 지나온 길
+    ax1.scatter([w], [b], s=70, color="orangered", edgecolor="white", zorder=3)
+    ax1.scatter([2], [1], marker="*", s=160, color="gold", edgecolor="black", zorder=4)   # 정답
+    ax1.set_xlabel("w")
+    ax1.set_ylabel("b")
+    ax1.set_title(f"epoch {epoch}   w = {w:.4f}   b = {b:.4f}")
+    ax2.plot(losses, color="steelblue")
+    ax2.set_yscale("log")
+    ax2.set_xlim(0, 200)
+    ax2.set_ylim(1e-7, 40)
+    ax2.set_xlabel("에폭")
+    ax2.set_title(f"손실 total = {total:.6f}")
+    plt.pause(0.15 if epoch < 15 else 0.03)
+
+for epoch in range(200):
+    total = 0.0                      # 에폭마다 손실 합계 초기화
+    for x, y in data:
+        pred = w * x + b
+        error = pred - y
+        total += error ** 2          # 오차 제곱 누적
+        w = w - lr * error * x
+        b = b - lr * error
+    path.append((w, b))
+    losses.append(total)
+    if epoch < 15 or epoch % 5 == 0:
+        draw(epoch, total)           # ← 더한 줄: 그림을 다시 그린다
+    print(epoch, round(w, 4), round(b, 4), round(total, 6))
+
+plt.show()
+```
 
 | 출발점  | 관찰 결과                                                    |
 |---------|--------------------------------------------------------------|
@@ -2857,6 +2982,93 @@ print("동물이 뒷자리일 때 동물의 몫", round(float(np.mean(w[~first, 
 - 처음에는 매트가 스티커를 더 많이 받는다(57%). 걸음이 쌓이면서 고양이 쪽으로 옮겨 간다.
 - 가운데 그림에서 동물 셋의 막대만 위로 자란다. 이름표가 "그것은"의 질문에 맞게 바뀌어 가는 모습이다.
 
+**직접 돌려서 움직이는 그림 보기: tag_anim.py.** 위의 코드에 그림을 그리는 부분을 더한 것이다. 돌리면 창이 뜨고 학습이 진행되는 동안 그림이 바뀐다. `draw` 함수와 "← 더한 줄"이라고 적은 줄이 더한 부분이고, 계산하는 줄은 그대로다.
+
+```python
+# tag_anim.py  사용법: python tag_anim.py   (pip install matplotlib numpy autograd)
+# tag_train.py에 "그림 그리는 부분"을 더한 것이다. 스티커가 동물에게 옮겨 가는 모습이 보인다.
+import autograd.numpy as np
+from autograd import grad
+import matplotlib.pyplot as plt
+from matplotlib import font_manager
+
+# 한글이 깨지지 않도록 컴퓨터에 있는 한글 글꼴을 찾아 쓴다
+for name in ("Malgun Gothic", "AppleGothic", "NanumGothic", "Noto Sans CJK KR", "Noto Sans CJK JP"):
+    if any(f.name == name for f in font_manager.fontManager.ttflist):
+        plt.rcParams["font.family"] = name
+        break
+plt.rcParams["axes.unicode_minus"] = False
+
+animals = ["고양이", "강아지", "토끼"]; things = ["매트", "의자", "책상"]
+verbs = ["야옹한다", "멍멍한다", "깡충뛴다"]            # 동물마다 정해진 다음 말
+vocab = animals + things + ["그것은"] + verbs
+ix = {w: i for i, w in enumerate(vocab)}
+D = 4                                                    # 카드의 칸 수
+
+data = []                                                # 문장: [명사, 명사, 그것은] → 다음 말
+for a_i, a in enumerate(animals):
+    for t in things:
+        data.append(([ix[a], ix[t], ix["그것은"]], ix[verbs[a_i]]))
+        data.append(([ix[t], ix[a], ix["그것은"]], ix[verbs[a_i]]))
+X = np.array([d[0] for d in data]); Y = np.array([d[1] for d in data])
+
+rng = np.random.RandomState(3)
+P = {"E": rng.randn(len(vocab), D) * 0.5,                # 낱말 카드의 표
+     "WQ": rng.randn(D, D) * 0.5, "WK": rng.randn(D, D) * 0.5, "WV": rng.randn(D, D) * 0.5,   # 질문, 이름표, 공책 기계
+     "WO": rng.randn(D, len(vocab)) * 0.5}               # 출구
+
+def forward(P, X):
+    e = P["E"][X]
+    q = e[:, 2, :] @ P["WQ"]                             # "그것은"의 질문 쪽지
+    k = e[:, :2, :] @ P["WK"]                            # 두 명사의 이름표
+    v = e[:, :2, :] @ P["WV"]                            # 두 명사의 공책
+    s = np.sum(q[:, None, :] * k, axis=2) / np.sqrt(D)   # 점수
+    w = np.exp(s - np.max(s, axis=1, keepdims=True)); w = w / np.sum(w, axis=1, keepdims=True)   # 몫
+    out = np.sum(w[:, :, None] * v, axis=1)              # 받아 적은 것
+    return out @ P["WO"], w
+
+def loss(P):
+    logits, _ = forward(P, X)
+    z = logits - np.max(logits, axis=1, keepdims=True)
+    logp = z - np.log(np.sum(np.exp(z), axis=1, keepdims=True))
+    return -np.mean(logp[np.arange(len(Y)), Y])
+
+fig, (ax1, ax2, ax3) = plt.subplots(1, 3, figsize=(13, 4.5))
+steps, losses = [], []
+
+def draw(step):
+    _, w = forward(P, X)                                 # 첫 문장은 "고양이, 매트, 그것은"이다
+    qv = P["E"][ix["그것은"]] @ P["WQ"]
+    score = [float((P["E"][ix[n]] @ P["WK"]) @ qv / np.sqrt(D)) for n in animals + things]
+    steps.append(step); losses.append(float(loss(P)))
+    for ax in (ax1, ax2, ax3):
+        ax.clear()
+    ax1.bar(["고양이", "매트"], [w[0, 0] * 100, w[0, 1] * 100], color=["orangered", "steelblue"])
+    ax1.set_ylim(0, 105)
+    ax1.set_title("'그것은'이 준 스티커의 몫 (%)")
+    ax2.bar(animals + things, score, color=["orangered"] * 3 + ["steelblue"] * 3)
+    ax2.axhline(0, color="black", linewidth=0.8)
+    ax2.set_ylim(-4.5, 9.5)
+    ax2.set_title("질문과 이름표가 맞는 점수")
+    ax3.plot(steps, losses, color="steelblue")
+    ax3.set_xlim(0, 300)
+    ax3.set_ylim(0, 2.5)
+    ax3.set_title(f"학습한 걸음 {step}   손실 {losses[-1]:.3f}")
+    plt.pause(0.05)
+
+g = grad(loss)                                           # 기울기를 구해 주는 함수
+m = {k: np.zeros_like(v) for k, v in P.items()}; vv = {k: np.zeros_like(v) for k, v in P.items()}
+for step in range(301):
+    if step % 5 == 0:
+        draw(step)                                       # ← 더한 줄: 다섯 걸음마다 그림을 다시 그린다
+    G = g(P)
+    for k in P:                                          # Adam으로 다이얼을 조금 돌린다
+        m[k] = 0.9 * m[k] + 0.1 * G[k]; vv[k] = 0.999 * vv[k] + 0.001 * G[k] ** 2
+        P[k] = P[k] - 0.005 * (m[k] / (1 - 0.9 ** (step + 1))) / (np.sqrt(vv[k] / (1 - 0.999 ** (step + 1))) + 1e-8)
+
+plt.show()
+```
+
 **큰 모델에서는.** 문제가 수조 개이고 문장이 온갖 종류다. "고양이"가 나오는 수많은 문장에서 다음 낱말을 맞히다 보면, 고양이의 카드와 이름표에는 "동물이다", "작다", "집에서 기른다", "운다" 같은 여러 성질이 숫자로 함께 담긴다. 질문도 "동물을 찾는다" 하나가 아니라 헤드마다, 판마다 다르므로 이름표도 그 여러 질문에 답할 수 있게 다듬어진다.
 
 | 자주 드는 생각                        | 실제                                                                  |
@@ -2969,6 +3181,77 @@ for w in vocab[:-1]:
 
 - 처음에는 뒤섞여 있던 점들이 색깔별로 갈라져 모인다. 한 걸음에 조금씩 움직이는 것이 쌓여 무리가 된다.
 - 손실은 0.55 근처에서 더 내려가지 않는다. "고양이" 뒤에 올 말이 셋 가운데 무엇인지는 알 수 없기 때문이다. 맞힐 수 있는 만큼만 맞힌 것이다.
+
+**직접 돌려서 움직이는 그림 보기: card_anim.py.** 위의 코드에 그림을 그리는 부분을 더한 것이다. 돌리면 창이 뜨고 학습이 진행되는 동안 그림이 바뀐다. `draw` 함수와 "← 더한 줄"이라고 적은 줄이 더한 부분이고, 계산하는 줄은 그대로다.
+
+```python
+# card_anim.py  사용법: python card_anim.py   (pip install matplotlib numpy autograd)
+# card_train.py에 "그림 그리는 부분"을 더한 것이다. 낱말 카드가 무리로 모이는 모습이 보인다.
+import autograd.numpy as np
+from autograd import grad
+import matplotlib.pyplot as plt
+from matplotlib import font_manager
+
+# 한글이 깨지지 않도록 컴퓨터에 있는 한글 글꼴을 찾아 쓴다
+for name in ("Malgun Gothic", "AppleGothic", "NanumGothic", "Noto Sans CJK KR", "Noto Sans CJK JP"):
+    if any(f.name == name for f in font_manager.fontManager.ttflist):
+        plt.rcParams["font.family"] = name
+        break
+plt.rcParams["axes.unicode_minus"] = False
+
+animals = ["고양이", "강아지", "토끼"]; things = ["매트", "의자", "책상"]
+averbs = ["먹는다", "잔다", "뛴다"]; tverbs = ["놓였다", "낡았다", "무겁다"]
+vocab = animals + things + averbs + tverbs + ["."]
+ix = {w: i for i, w in enumerate(vocab)}
+
+# 문제: 낱말 하나를 보고 다음 낱말 맞히기
+pairs = [(a, v) for a in animals for v in averbs] + [(t, v) for t in things for v in tverbs]
+pairs += [(v, ".") for v in averbs + tverbs] * 3
+X = np.array([ix[a] for a, b in pairs]); Y = np.array([ix[b] for a, b in pairs])
+
+rng = np.random.RandomState(1)
+P = {"E": rng.randn(len(vocab), 2) * 0.6,                # 낱말 카드: 낱말마다 2칸
+     "W": rng.randn(2, len(vocab)) * 0.6, "b": np.zeros(len(vocab))}   # 출구
+
+def loss(P):
+    logits = P["E"][X] @ P["W"] + P["b"]
+    z = logits - np.max(logits, axis=1, keepdims=True)
+    logp = z - np.log(np.sum(np.exp(z), axis=1, keepdims=True))
+    return -np.mean(logp[np.arange(len(Y)), Y])
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 5))
+color = ["orangered"] * 3 + ["steelblue"] * 3 + ["seagreen"] * 6   # 동물, 물건, 움직임과 상태
+steps, losses = [], []
+
+def draw(step):
+    steps.append(step); losses.append(float(loss(P)))
+    ax1.clear()
+    ax2.clear()
+    for j in range(12):                                  # 낱말 열두 개의 카드를 점으로 찍는다
+        x, y = P["E"][j]
+        ax1.scatter(x, y, s=70, color=color[j])
+        ax1.annotate(vocab[j], (x, y), textcoords="offset points", xytext=(6, 5), color=color[j])
+    ax1.set_xlim(-3, 3)
+    ax1.set_ylim(-3, 2.2)
+    ax1.set_xlabel("카드의 1번 칸")
+    ax1.set_ylabel("카드의 2번 칸")
+    ax1.set_title(f"낱말 카드의 자리 (학습한 걸음 {step})")
+    ax2.plot(steps, losses, color="steelblue")
+    ax2.set_xlim(0, 3000)
+    ax2.set_ylim(0, 3)
+    ax2.set_title(f"손실 {losses[-1]:.3f}")
+    plt.pause(0.05)
+
+g = grad(loss)
+for step in range(3001):
+    if (step < 400 and step % 10 == 0) or step % 100 == 0:
+        draw(step)                                       # ← 더한 줄: 그림을 다시 그린다
+    G = g(P)
+    for k in P:
+        P[k] = P[k] - 0.1 * G[k]                         # 경사 하강법: 다이얼을 조금 돌린다
+
+plt.show()
+```
 
 실제 모델에서는 깔끔한 세 무리가 아니다.
 
@@ -3560,6 +3843,64 @@ print(w.round(2))
 ![attention.py의 네 단계: 내적, 크기 줄이기, 소프트맥스, 가중 평균이 차례로 채워진다](images/anim-attention.gif)
 
 *attention.py가 한 줄씩 도는 모습. 표가 왼쪽에서 오른쪽으로 채워진다. 움직이는 그림은 저장소의 노트(Markdown)에서 재생된다. PDF에는 네 장면을 실었다*
+
+**직접 돌려서 움직이는 그림 보기: attention_anim.py.** 위의 코드에 그림을 그리는 부분을 더한 것이다. 돌리면 창이 뜨고 학습이 진행되는 동안 그림이 바뀐다. `draw` 함수와 "← 더한 줄"이라고 적은 줄이 더한 부분이고, 계산하는 줄은 그대로다.
+
+```python
+# attention_anim.py  사용법: python attention_anim.py   (pip install matplotlib numpy)
+# attention.py의 네 단계를 한 단계씩 멈춰 가며 표로 보여 준다.
+import numpy as np
+import matplotlib.pyplot as plt
+from matplotlib import font_manager
+
+# 한글이 깨지지 않도록 컴퓨터에 있는 한글 글꼴을 찾아 쓴다
+for name in ("Malgun Gothic", "AppleGothic", "NanumGothic", "Noto Sans CJK KR", "Noto Sans CJK JP"):
+    if any(f.name == name for f in font_manager.fontManager.ttflist):
+        plt.rcParams["font.family"] = name
+        break
+plt.rcParams["axes.unicode_minus"] = False
+
+names = ["그것", "고양이", "매트"]
+K = np.array([[1., 0.], [2., 2.], [0., 1.]])  # 키(이름표)
+V = np.array([[1., 0.], [0., 2.], [3., 1.]])  # 값(공책)
+q = np.array([1., 1.])                        # 쿼리(질문 쪽지): 그것
+
+fig, ax = plt.subplots(figsize=(11, 4.5))
+
+def show(title, cols):
+    """cols: 표에 보여 줄 열의 목록. 열 하나는 (제목, 값 셋)이다."""
+    ax.clear()
+    ax.axis("off")
+    ax.set_xlim(0, 100)
+    ax.set_ylim(0, 40)
+    ax.text(2, 36, title, fontsize=15, weight="bold")
+    ax.text(2, 31, "질문 쪽지 q = [1, 1]", fontsize=12, color="steelblue")
+    for c, (head, vals) in enumerate(cols):
+        x = 2 + c * 17
+        ax.text(x, 25, head, fontsize=12, weight="bold")
+        for r in range(3):
+            ax.text(x, 19 - r * 5.5, vals[r], fontsize=13)
+    plt.pause(2.0)                                                   # 2초 멈춘다
+
+base = [("낱말", names), ("이름표 K", [str(k) for k in K]), ("공책 V", [str(v) for v in V])]
+show("처음: q, K, V가 주어진다", base)
+
+dots = K @ q                                  # [1] 쿼리와 키의 내적
+show("[1] 내적:  K @ q", base + [("내적", [f"{d:.0f}" for d in dots])])
+
+scores = dots / np.sqrt(2)                    # [2] 크기 줄이기
+show("[2] 크기 줄이기:  / np.sqrt(2)", base + [("내적", [f"{d:.0f}" for d in dots]), ("÷ √2", [f"{s:.2f}" for s in scores])])
+
+w = np.exp(scores) / np.exp(scores).sum()     # [3] 합이 1인 가중치로
+show("[3] 소프트맥스: 합이 1인 가중치", base + [("내적", [f"{d:.0f}" for d in dots]), ("÷ √2", [f"{s:.2f}" for s in scores]), ("가중치 w", [f"{x:.3f}" for x in w])])
+
+out = w @ V                                   # [4] 값들의 가중 평균
+show(f"[4] 가중 평균:  w @ V  =  [{out[0]:.2f}, {out[1]:.2f}]", base + [("내적", [f"{d:.0f}" for d in dots]), ("÷ √2", [f"{s:.2f}" for s in scores]), ("가중치 w", [f"{x:.3f}" for x in w])])
+
+print("가중치", w.round(3))
+print("결과  ", out.round(2))
+plt.show()
+```
 
 NumPy만 있으면 돈다(`pip install numpy`). 위쪽 두 줄이 그림의 값과 같다. 아래쪽은 다음 절의 마스크다.
 
